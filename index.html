@@ -13,11 +13,33 @@
           el.style.cssText = "padding:16px;font:14px/1.4 -apple-system,system-ui,sans-serif";
           el.textContent = msg;
         }
+        // Errors after the app has rendered: a small red bar on top, so they're never silent.
+        function bar(msg) {
+          var b = document.getElementById("err-bar");
+          if (!b) {
+            b = document.createElement("div");
+            b.id = "err-bar";
+            b.style.cssText =
+              "position:fixed;left:0;right:0;top:0;z-index:9999;padding:8px 12px;" +
+              "background:#b3261e;color:#fff;font:12px/1.35 -apple-system,system-ui,sans-serif;" +
+              "white-space:pre-wrap;word-break:break-word";
+            b.onclick = function () { b.remove(); };
+            document.body.appendChild(b);
+          }
+          b.textContent = (b.textContent ? b.textContent + "\n" : "") + msg;
+        }
+        function report(msg) {
+          var el = document.getElementById("app");
+          if (el && el.childNodes.length) bar(msg);
+          else show(msg);
+        }
         window.addEventListener("error", function (e) {
-          show("Ошибка загрузки: " + (e.message || (e.target && e.target.src) || "неизвестно"));
+          report("Ошибка: " + (e.message || (e.target && e.target.src) || "неизвестно") +
+            (e.filename ? " @ " + e.filename.split("/").pop() + ":" + e.lineno : ""));
         }, true);
         window.addEventListener("unhandledrejection", function (e) {
-          show("Ошибка: " + ((e.reason && e.reason.message) || e.reason));
+          var r = e.reason;
+          report("Ошибка: " + ((r && (r.stack || r.message)) || r));
         });
         setTimeout(function () {
           show("Приложение не запустилось. Проверь интернет и открой ещё раз.");

@@ -298,6 +298,14 @@ function dropMessage(op, error) {
 /** @param {unknown} e */
 function noteAuth(e) {
   if (e instanceof ApiError && e.status === 401) ui.authError = true;
+  // Surface unexpected (non-network) failures to the page's error bar instead of swallowing them.
+  const name = /** @type {any} */ (e)?.name;
+  if (!(e instanceof ApiError) && name !== "TimeoutError" && name !== "AbortError") {
+    console.error("gym", e);
+    setTimeout(() => {
+      throw e;
+    });
+  }
 }
 
 /** Fresh copy of the open workout (fills last_time); applied only if still fresh. */
@@ -681,4 +689,9 @@ async function boot() {
     });
 }
 
-boot();
+boot().catch((e) => {
+  console.error("gym boot", e);
+  setTimeout(() => {
+    throw e;
+  });
+});
