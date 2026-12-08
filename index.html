@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Тренировки</title>
+    <script>
+      // Visible fallback: if the app fails to start, show why instead of a blank screen.
+      (function () {
+        function show(msg) {
+          var el = document.getElementById("app");
+          if (!el || el.childNodes.length) return;
+          el.style.cssText = "padding:16px;font:14px/1.4 -apple-system,system-ui,sans-serif";
+          el.textContent = msg;
+        }
+        window.addEventListener("error", function (e) {
+          show("Ошибка загрузки: " + (e.message || (e.target && e.target.src) || "неизвестно"));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) {
+          show("Ошибка: " + ((e.reason && e.reason.message) || e.reason));
+        });
+        setTimeout(function () {
+          show("Приложение не запустилось. Проверь интернет и открой ещё раз.");
+        }, 10000);
+      })();
+    </script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

@@ -1,0 +1,525 @@
+/* Colors come from Telegram.WebApp.themeParams (set by app.js); these are the light fallbacks. */
+:root {
+  --bg: #ffffff;
+  --text: #000000;
+  --hint: #707579;
+  --button: #3390ec;
+  --button-text: #ffffff;
+  --secondary-bg: #f1f1f4;
+  --danger: #d93025;
+  --warn-bg: #fff4d6;
+  --warn-text: #5c4400;
+  --radius: 10px;
+  --tap: 44px;
+  --nav-h: 56px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--secondary-bg);
+}
+
+body {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  padding: 12px 12px calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
+}
+
+h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+h2 {
+  font-size: 16px;
+  margin: 16px 0 8px;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hint {
+  color: var(--hint);
+  font-size: 14px;
+}
+
+.small {
+  color: var(--hint);
+  font-size: 13px;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 14px;
+  margin: 4px 0;
+}
+
+.empty {
+  text-align: center;
+  padding: 24px 0;
+}
+
+.gate {
+  text-align: center;
+  padding: 40vh 16px 0;
+  color: var(--hint);
+}
+
+/* ---- buttons ---- */
+
+.btn {
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+}
+
+.btn.primary {
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.btn.wide {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.btn.back {
+  padding: 0 12px;
+  background: none;
+  color: var(--button);
+}
+
+.icon {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--hint);
+  font-size: 18px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  margin-bottom: 8px;
+}
+
+/* ---- inputs ---- */
+
+.text,
+.note,
+.date input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+}
+
+.text:focus,
+.note:focus,
+.num input:focus {
+  outline: 2px solid var(--button);
+  outline-offset: -2px;
+}
+
+.note {
+  margin-top: 16px;
+  resize: vertical;
+}
+
+.date {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.date input {
+  flex: 1;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.num {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.num input {
+  width: 64px;
+  min-height: var(--tap);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+  text-align: center;
+}
+
+.unit,
+.times {
+  color: var(--hint);
+}
+
+.btn.add {
+  min-width: 56px;
+  margin-left: auto;
+  font-size: 22px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.chip {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--secondary-bg);
+  border-radius: 22px;
+  background: var(--secondary-bg);
+}
+
+.chip.on {
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.label {
+  margin-top: 12px;
+  color: var(--hint);
+  font-size: 14px;
+}
+
+.form {
+  margin-top: 8px;
+}
+
+/* ---- start ---- */
+
+.card {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+  text-align: left;
+}
+
+.card-title {
+  font-weight: 600;
+}
+
+.card-body {
+  margin-top: 4px;
+  color: var(--hint);
+  font-size: 14px;
+}
+
+/* ---- editor ---- */
+
+.exercise {
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--secondary-bg);
+}
+
+.ex-head {
+  display: flex;
+  align-items: center;
+}
+
+.ex-name {
+  flex: 1;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
+.set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.set-editor {
+  margin: 4px 0;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+}
+
+.set-editor .num input,
+.set-editor .text {
+  background: var(--bg);
+}
+
+.set-editor .text {
+  margin-top: 6px;
+}
+
+.date-head {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+.push {
+  margin-left: auto;
+}
+
+.date-pick {
+  margin: 0 0 8px;
+}
+
+.date-pick input {
+  flex: 1;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+}
+
+.done {
+  margin-top: 16px;
+  text-align: center;
+  color: var(--hint);
+}
+
+/* ---- lists ---- */
+
+.list,
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--secondary-bg);
+  background: none;
+  text-align: left;
+}
+
+.item.archived {
+  opacity: 0.55;
+}
+
+.edit-box {
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--secondary-bg);
+}
+
+.edit-box .text,
+.edit-box .chip:not(.on) {
+  background: var(--bg);
+}
+
+/* ---- history ---- */
+
+.day {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--secondary-bg);
+  cursor: pointer;
+}
+
+.day h2 {
+  margin: 0 0 4px;
+}
+
+.day h2 .tag {
+  font-weight: normal;
+}
+
+/* Name, then the sets on the same line, or whole on the next one when they do not fit. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.line .sets {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.ex-link {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--button);
+  text-align: left;
+}
+
+.sets {
+  font-variant-numeric: tabular-nums;
+}
+
+.note-text {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+
+.session {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--secondary-bg);
+}
+
+.session .date {
+  display: inline-block;
+  min-width: 96px;
+  color: var(--hint);
+}
+
+.sentinel {
+  height: 1px;
+}
+
+/* ---- chrome ---- */
+
+.status {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+
+.pending {
+  padding: 6px 12px;
+  font-size: 14px;
+  text-align: center;
+  background: var(--secondary-bg);
+}
+
+.banner {
+  padding: 8px 12px;
+  font-size: 14px;
+  text-align: center;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.tabs {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  width: 100%;
+  max-width: 480px;
+  transform: translateX(-50%);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--secondary-bg);
+  background: var(--bg);
+}
+
+.tabs button {
+  flex: 1;
+  min-height: var(--nav-h);
+  border: 0;
+  background: none;
+  color: var(--hint);
+  font-size: 14px;
+}
+
+.tabs button.on {
+  color: var(--button);
+  font-weight: 600;
+}
+
+.toasts {
+  position: fixed;
+  bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 3;
+  width: calc(100% - 24px);
+  max-width: 456px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font-size: 14px;
+}
