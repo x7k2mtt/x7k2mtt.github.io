@@ -18,6 +18,25 @@ export class ApiError extends Error {
   }
 }
 
+/** Messages browsers give a fetch that never reached the server (Chrome, Safari, Firefox, …). */
+const NETWORK_MESSAGE_RE =
+  /failed to fetch|load failed|networkerror|network request failed|network connection was lost|internet connection appears to be offline|fetch failed/i;
+
+/**
+ * True for a plain connection failure: offline, DNS, CORS, a timeout or an abort. These are
+ * normal in a gym and are shown as "no connection", never as an error. An ApiError (the server
+ * answered) and any other exception (a bug) are not network errors.
+ * @param {unknown} e
+ * @returns {boolean}
+ */
+export function isNetworkError(e) {
+  if (e instanceof ApiError || e === null || typeof e !== "object") return false;
+  const { name, message } = /** @type {{ name?: unknown, message?: unknown }} */ (e);
+  if (name === "TimeoutError" || name === "AbortError" || name === "NetworkError") return true;
+  return (e instanceof TypeError || name === "TypeError") &&
+    NETWORK_MESSAGE_RE.test(String(message ?? ""));
+}
+
 /**
  * @param {Record<string, string | number | null | undefined>} params
  * @returns {string} "" or "?a=1&b=2", skipping null/undefined/"" values
@@ -100,7 +119,14 @@ export function createApi({ base, getInitData, fetchFn, timeoutMs = 15000 }) {
         signal: deadline.signal,
       });
       if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
-      return await res.json();
+      try {
+        return await res.json();
+      } catch (e) {
+        // A 2xx with a body that is not JSON (a proxy page, a cut-off reply): the server's fault.
+        // Other failures while reading the body (network, timeout) propagate as-is.
+        if (e instanceof SyntaxError) throw new ApiError(res.status, "bad_json");
+        throw e;
+      }
     } finally {
       deadline.clear();
     }

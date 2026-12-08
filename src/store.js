@@ -98,10 +98,26 @@ export function applyOp(state, op) {
             : { ...w, finished_at: new Date().toISOString() },
       );
 
+    case "workout.delete": {
+      const today = state.bootstrap?.today;
+      const dropToday = !!state.bootstrap && today?.id === op.id;
+      if (state.workout?.id !== op.id && !dropToday) return state;
+      return {
+        bootstrap: dropToday && state.bootstrap
+          ? { ...state.bootstrap, today: null }
+          : state.bootstrap,
+        workout: state.workout?.id === op.id ? null : state.workout,
+      };
+    }
+
     case "wex.upsert":
       return withWorkout(state, (w) => {
         if (op.workout_id !== w.id) return w;
         const old = w.exercises.find((e) => e.id === op.id);
+        // Name and kind for showing it without the catalog later: from the catalog when it is
+        // loaded, else whatever the previous copy had.
+        const ex = state.bootstrap?.exercises.find((e) => e.id === op.exercise_id);
+        const same = old && old.exercise_id === op.exercise_id;
         /** @type {WorkoutExercise} */
         const wex = {
           id: op.id,
@@ -109,6 +125,9 @@ export function applyOp(state, op) {
           position: op.position,
           sets: old ? old.sets : [],
           last_time: old ? old.last_time : null,
+          exercise_name: ex?.name ?? (same ? old.exercise_name : "") ?? "",
+          exercise_kind: ex?.kind ?? (same ? old.exercise_kind : "weight_reps") ??
+            "weight_reps",
         };
         return { ...w, exercises: byPosition(upsertById(w.exercises, wex)) };
       });
@@ -176,6 +195,14 @@ export function applyOp(state, op) {
     default:
       return state;
   }
+}
+
+/**
+ * True once any exercise of the workout has a set: then it is deleted, not cancelled.
+ * @param {Workout} w
+ */
+export function hasSets(w) {
+  return w.exercises.some((e) => e.sets.length > 0);
 }
 
 /**

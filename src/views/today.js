@@ -1,7 +1,7 @@
 // The workout editor: today's workout and past days opened from History.
 
 import { html, useEffect, useRef, useState } from "../ui.js";
-import { dayLabel, setLabel, setsLabel } from "../format.js";
+import { dayLabel, setLabel, setsLabel, wexKind, wexName } from "../format.js";
 import {
   commentFor,
   editedSet,
@@ -10,7 +10,7 @@ import {
   prefillSet,
   prefillSource,
 } from "../prefill.js";
-import { uuid } from "../store.js";
+import { hasSets, uuid } from "../store.js";
 import { parseFields, SetFields, toValues } from "./parts.js";
 
 /** @typedef {import("../types.js").Exercise} Exercise */
@@ -21,6 +21,7 @@ import { parseFields, SetFields, toValues } from "./parts.js";
 /** @typedef {import("../types.js").WorkoutExercise} WorkoutExercise */
 /** @typedef {(...ops: Op[]) => void} Dispatch */
 /** @typedef {(text: string) => Promise<boolean>} Confirm */
+/** @typedef {(exerciseId: string, info?: { name: string, kind: ExerciseKind }) => void} OpenExercise */
 
 const NOTE_DEBOUNCE_MS = 800;
 
@@ -47,15 +48,19 @@ const nextPosition = (items) => items.reduce((m, x) => Math.max(m, x.position + 
  *   pending: Set<string>,
  *   confirm: Confirm,
  *   onBack?: () => void,
+ *   onRemove: (question: string) => void,
  *   onAddExercise: () => void,
- *   onOpenExercise: (exerciseId: string) => void,
+ *   onOpenExercise: OpenExercise,
  *   onDate?: (date: string) => void,
  *   today?: string,
  * }} props `onBack` is set for past days opened from History; `onDate` (Today tab only) makes
- *   the date header switch the Today tab to another date
+ *   the date header switch the Today tab to another date; `onRemove` asks `question` and deletes
+ *   the workout
  */
 export function Editor(props) {
-  const { workout, exercisesById, dispatch, confirm, onBack, onDate, today } = props;
+  const { workout, exercisesById, dispatch, confirm, onBack, onDate, onRemove, today } = props;
+  // Nothing done yet: the workout can simply be cancelled instead of finished.
+  const started = hasSets(workout);
   const [picking, setPicking] = useState(false);
 
   /** @param {string} date */
@@ -105,7 +110,7 @@ export function Editor(props) {
           <${ExerciseCard}
             key=${wex.id}
             wex=${wex}
-            exercise=${exercisesById.get(wex.exercise_id)}
+            exercisesById=${exercisesById}
             dispatch=${dispatch}
             pending=${props.pending}
             confirm=${confirm}
@@ -114,11 +119,29 @@ export function Editor(props) {
         `
       )}
       ${workout.exercises.length === 0 && html`<p class="hint">Пока пусто — добавь упражнение.</p>`}
-      <button class="btn wide" onClick=${props.onAddExercise}>＋ упражнение</button>
+      <button class="btn wide add-ex" onClick=${props.onAddExercise}>
+        <span class="plus" aria-hidden="true">＋</span> упражнение
+      </button>
       <${Note} key=${workout.id} workout=${workout} dispatch=${dispatch} />
-      ${workout.finished_at
+      ${!started
+        ? html`
+          <button class="btn wide danger" onClick=${() => onRemove("Отменить тренировку?")}>
+            Отменить тренировку
+          </button>
+        `
+        : workout.finished_at
         ? html`<p class="done">✓ Тренировка завершена</p>`
         : html`<button class="btn primary wide" onClick=${finish}>🏁 Закончить</button>`}
+      ${started &&
+        html`
+          <button
+            class="btn link danger remove"
+            onClick=${() =>
+              onRemove(`Удалить тренировку за ${dayLabel(workout.date)}? Подходы будут потеряны`)}
+          >
+            Удалить тренировку
+          </button>
+        `}
     </section>
   `;
 }
@@ -126,16 +149,16 @@ export function Editor(props) {
 /**
  * @param {{
  *   wex: WorkoutExercise,
- *   exercise: Exercise | undefined,
+ *   exercisesById: Map<string, Exercise>,
  *   dispatch: Dispatch,
  *   pending: Set<string>,
  *   confirm: Confirm,
- *   onOpenExercise: (exerciseId: string) => void,
+ *   onOpenExercise: OpenExercise,
  * }} props
  */
-function ExerciseCard({ wex, exercise, dispatch, pending, confirm, onOpenExercise }) {
-  const kind = exercise?.kind ?? "weight_reps";
-  const name = exercise?.name ?? "Упражнение";
+function ExerciseCard({ wex, exercisesById, dispatch, pending, confirm, onOpenExercise }) {
+  const kind = wexKind(wex, exercisesById);
+  const name = wexName(wex, exercisesById);
   const [editing, setEditing] = useState(/** @type {string | null} */ (null));
 
   async function remove() {
@@ -153,10 +176,16 @@ function ExerciseCard({ wex, exercise, dispatch, pending, confirm, onOpenExercis
   return html`
     <div class="exercise">
       <div class="ex-head">
-        <button class="ex-name" onClick=${() => onOpenExercise(wex.exercise_id)}>${name}</button>
+        <button class="ex-name" onClick=${() => onOpenExercise(wex.exercise_id, { name, kind })}>
+          ${name}
+        </button>
         <button class="icon" aria-label="Убрать упражнение" onClick=${remove}>✕</button>
       </div>
-      <div class="hint">прошлый: ${wex.last_time ? setsLabel(wex.last_time.sets, kind) : "—"}</div>
+      <div class="last">
+        прошлый: <span class="nums">${wex.last_time
+          ? setsLabel(wex.last_time.sets, kind)
+          : "—"}</span>
+      </div>
       ${wex.sets.map((s, i) =>
         editing === s.id
           ? html`
@@ -174,7 +203,9 @@ function ExerciseCard({ wex, exercise, dispatch, pending, confirm, onOpenExercis
           `
           : html`
             <button key=${s.id} class="set" onClick=${() => setEditing(s.id)}>
-              <span>${i + 1}) ${setLabel(s, kind)}</span>
+              <span class="set-mark" aria-hidden="true">✓</span>
+              <span class="set-no">${i + 1}</span>
+              <span class="set-val">${setLabel(s, kind)}</span>
               ${s.comment && s.comment !== "гриф" && html`<span class="small">${s.comment}</span>`}
               ${pending.has(s.id) && html`<span class="small" title="не отправлено">⏳</span>`}
             </button>

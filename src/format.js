@@ -3,6 +3,8 @@
 
 /** @typedef {import("./types.js").ExerciseKind} ExerciseKind */
 /** @typedef {import("./types.js").GymSet} GymSet */
+/** @typedef {import("./types.js").Exercise} Exercise */
+/** @typedef {{ exercise_id: string, exercise_name?: string, exercise_kind?: ExerciseKind }} WexLike */
 
 const MONTHS = [
   "янв",
@@ -48,6 +50,31 @@ export function setLabel(s, kind) {
  */
 export function setsLabel(sets, kind) {
   return sets.map((s) => setLabel(s, kind)).join(SEP);
+}
+
+/** Shown only when neither the catalog nor the server copy names the exercise. */
+export const UNNAMED = "Упражнение";
+
+/**
+ * The exercise's name: the catalog's (it may have been renamed locally), else the name the server
+ * sent with the workout, else «Упражнение».
+ * @param {WexLike} wex
+ * @param {Map<string, Exercise>} exercisesById
+ * @returns {string}
+ */
+export function wexName(wex, exercisesById) {
+  return exercisesById.get(wex.exercise_id)?.name || wex.exercise_name || UNNAMED;
+}
+
+/**
+ * The exercise's kind for set labels and inputs: the catalog's, else the server's, else
+ * weight + reps.
+ * @param {WexLike} wex
+ * @param {Map<string, Exercise>} exercisesById
+ * @returns {ExerciseKind}
+ */
+export function wexKind(wex, exercisesById) {
+  return exercisesById.get(wex.exercise_id)?.kind ?? wex.exercise_kind ?? "weight_reps";
 }
 
 /**

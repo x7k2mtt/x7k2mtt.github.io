@@ -1,18 +1,62 @@
-/* Colors come from Telegram.WebApp.themeParams (set by app.js); these are the light fallbacks. */
+/*
+ * «Спортивный тёмный» over the Telegram theme. app.js (theme.js) sets every color variable from
+ * Telegram.WebApp.themeParams, or from prefers-color-scheme outside Telegram, with text colors
+ * checked to 4.5:1. The values below are the fallbacks before the script runs.
+ */
 :root {
   --bg: #ffffff;
-  --text: #000000;
-  --hint: #707579;
-  --button: #3390ec;
-  --button-text: #ffffff;
-  --secondary-bg: #f1f1f4;
-  --danger: #d93025;
+  --secondary-bg: #f1f3f0;
+  --text: #0b0f0a;
+  --hint: #5f6b62;
+  --accent: #237a32;
+  --accent-text: #ffffff;
+  --accent-ink: #237a32;
+  --danger: #c62828;
+  --separator: #d8dbd7;
+  --field-bg: #ffffff;
+  --overlay-bg: #1f2420;
+  --overlay-text: #ffffff;
   --warn-bg: #fff4d6;
   --warn-text: #5c4400;
-  --radius: 10px;
+  --radius: 12px;
+  --card-radius: 14px;
   --tap: 44px;
   --nav-h: 56px;
   color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1210;
+    --secondary-bg: #1a201c;
+    --text: #f2f5f0;
+    --hint: #9aa39c;
+    --accent: #43a047;
+    --accent-text: #0b0f0a;
+    --accent-ink: #43a047;
+    --danger: #ff6b6b;
+    --separator: #2f3631;
+    --field-bg: #0e1210;
+    --overlay-bg: #e6eae4;
+    --overlay-text: #0e1210;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e1210;
+  --secondary-bg: #1a201c;
+  --text: #f2f5f0;
+  --hint: #9aa39c;
+  --accent: #43a047;
+  --accent-text: #0b0f0a;
+  --accent-ink: #43a047;
+  --danger: #ff6b6b;
+  --separator: #2f3631;
+  --field-bg: #0e1210;
+  --overlay-bg: #e6eae4;
+  --overlay-text: #0e1210;
+  color-scheme: dark;
 }
 
 * {
@@ -24,7 +68,7 @@
 }
 
 html {
-  background: var(--secondary-bg);
+  background: var(--bg);
 }
 
 body {
@@ -33,7 +77,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -42,13 +86,20 @@ main {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
+/* Section titles: day headers in History, groups in the catalog, «Начать как прошлую». */
 h2 {
-  font-size: 16px;
-  margin: 16px 0 8px;
+  margin: 20px 4px 8px;
+  color: var(--hint);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 button,
@@ -63,8 +114,13 @@ button {
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .hint {
@@ -94,6 +150,14 @@ button:disabled {
   color: var(--hint);
 }
 
+.nums,
+.sets,
+.set-val,
+.set-no,
+.num input {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- buttons ---- */
 
 .btn {
@@ -102,15 +166,35 @@ button:disabled {
   border: 0;
   border-radius: var(--radius);
   background: var(--secondary-bg);
+  font-weight: 600;
 }
 
+/* Accent fill (its text reaches 4.5:1 in both themes). */
 .btn.primary {
-  background: var(--button);
-  color: var(--button-text);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 19px;
+  font-weight: 800;
 }
 
+/* Danger actions: red text, no fill. */
 .btn.danger {
+  background: none;
   color: var(--danger);
+}
+
+.btn.wide.danger {
+  border: 1px solid var(--separator);
+}
+
+.btn.link {
+  display: block;
+  margin: 28px auto 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .btn.wide {
@@ -122,12 +206,13 @@ button:disabled {
 .btn.back {
   padding: 0 12px;
   background: none;
-  color: var(--button);
+  color: var(--accent-ink);
 }
 
 .icon {
   min-width: var(--tap);
   min-height: var(--tap);
+  margin-right: -12px;
   border: 0;
   background: none;
   color: var(--hint);
@@ -138,7 +223,7 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .bar {
@@ -146,7 +231,7 @@ button:disabled {
   align-items: center;
   gap: 4px;
   min-height: var(--tap);
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 /* ---- inputs ---- */
@@ -165,7 +250,7 @@ button:disabled {
 .text:focus,
 .note:focus,
 .num input:focus {
-  outline: 2px solid var(--button);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -188,7 +273,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
 .num {
@@ -198,12 +283,14 @@ button:disabled {
 }
 
 .num input {
-  width: 64px;
+  width: 66px;
   min-height: var(--tap);
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--secondary-bg);
+  background: var(--field-bg);
+  font-size: 18px;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -215,7 +302,8 @@ button:disabled {
 .btn.add {
   min-width: 56px;
   margin-left: auto;
-  font-size: 22px;
+  font-size: 26px;
+  line-height: 1;
 }
 
 .chips {
@@ -228,14 +316,16 @@ button:disabled {
 .chip {
   min-height: var(--tap);
   padding: 0 14px;
-  border: 1px solid var(--secondary-bg);
+  border: 1px solid var(--separator);
   border-radius: 22px;
   background: var(--secondary-bg);
 }
 
 .chip.on {
-  background: var(--button);
-  color: var(--button-text);
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
 }
 
 .label {
@@ -254,16 +344,17 @@ button:disabled {
   display: block;
   width: 100%;
   min-height: var(--tap);
-  margin-bottom: 8px;
-  padding: 12px;
+  margin-bottom: 10px;
+  padding: 14px 16px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--card-radius);
   background: var(--secondary-bg);
   text-align: left;
 }
 
 .card-title {
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .card-body {
@@ -272,11 +363,35 @@ button:disabled {
   font-size: 14px;
 }
 
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--card-radius);
+  background: var(--secondary-bg);
+}
+
+.load-error p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.load-error .btn {
+  background: var(--field-bg);
+  color: var(--accent-ink);
+}
+
 /* ---- editor ---- */
 
 .exercise {
-  padding: 8px 0 12px;
-  border-bottom: 1px solid var(--secondary-bg);
+  margin-bottom: 12px;
+  padding: 6px 16px 14px;
+  border-radius: var(--card-radius);
+  background: var(--secondary-bg);
 }
 
 .ex-head {
@@ -290,37 +405,72 @@ button:disabled {
   padding: 0;
   border: 0;
   background: none;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   text-align: left;
+}
+
+.last {
+  color: var(--hint);
+  font-size: 14px;
+  margin-bottom: 4px;
 }
 
 .set {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 4px 10px;
   width: 100%;
   min-height: var(--tap);
-  padding: 0 12px;
+  padding: 2px 0;
   border: 0;
   background: none;
   text-align: left;
 }
 
+/* Done-set mark. */
+.set-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.set-no {
+  min-width: 1.1em;
+  color: var(--hint);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.set-val {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
 .set-editor {
-  margin: 4px 0;
-  padding: 8px;
+  margin: 6px 0;
+  padding: 10px;
   border-radius: var(--radius);
-  background: var(--secondary-bg);
+  background: var(--field-bg);
 }
 
 .set-editor .num input,
-.set-editor .text {
-  background: var(--bg);
+.set-editor .text,
+.set-editor .btn:not(.primary):not(.danger) {
+  background: var(--secondary-bg);
 }
 
 .set-editor .text {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .date-head {
@@ -348,6 +498,16 @@ button:disabled {
   background: var(--secondary-bg);
 }
 
+.add-ex {
+  border: 1.5px dashed var(--separator);
+  background: none;
+}
+
+.plus {
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+
 .done {
   margin-top: 16px;
   text-align: center;
@@ -368,84 +528,138 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-height: var(--tap);
-  padding: 0 4px;
+  padding: 4px 16px;
   border: 0;
-  border-bottom: 1px solid var(--secondary-bg);
-  background: none;
+  border-bottom: 1px solid var(--separator);
+  background: var(--secondary-bg);
   text-align: left;
 }
 
+.item:first-of-type {
+  border-top-left-radius: var(--card-radius);
+  border-top-right-radius: var(--card-radius);
+}
+
+.item:last-of-type {
+  border-bottom: 0;
+  border-bottom-left-radius: var(--card-radius);
+  border-bottom-right-radius: var(--card-radius);
+}
+
+.item .hint {
+  flex: none;
+  font-size: 13px;
+}
+
 .item.archived {
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 .edit-box {
-  padding: 8px;
-  border-radius: var(--radius);
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: var(--card-radius);
   background: var(--secondary-bg);
 }
 
 .edit-box .text,
+.edit-box .btn:not(.primary),
 .edit-box .chip:not(.on) {
-  background: var(--bg);
+  background: var(--field-bg);
 }
 
 /* ---- history ---- */
 
 .day {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--secondary-bg);
   cursor: pointer;
 }
 
-.day h2 {
-  margin: 0 0 4px;
-}
-
 .day h2 .tag {
-  font-weight: normal;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
-/* Name, then the sets on the same line, or whole on the next one when they do not fit. */
+.day-card {
+  padding: 4px 16px 8px;
+  border-radius: var(--card-radius);
+  background: var(--secondary-bg);
+}
+
+/* Name left, sets right; when both do not fit, the sets go to the next line, still right. */
 .line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 8px;
+  column-gap: 12px;
+}
+
+.line + .line {
+  border-top: 1px solid var(--separator);
 }
 
 .line .sets {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   max-width: 100%;
+  margin-left: auto;
+  padding: 2px 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.line .comments {
+  flex-basis: 100%;
+  margin: -6px 0 8px;
+  text-align: right;
 }
 
 .ex-link {
+  flex: 0 1 auto;
   min-height: var(--tap);
   padding: 0;
   border: 0;
   background: none;
-  color: var(--button);
+  color: var(--text);
   text-align: left;
 }
 
-.sets {
-  font-variant-numeric: tabular-nums;
-}
-
 .note-text {
-  margin-top: 4px;
+  margin-top: 8px;
   white-space: pre-wrap;
 }
 
+.sessions {
+  padding: 0 16px;
+  border-radius: var(--card-radius);
+  background: var(--secondary-bg);
+}
+
 .session {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--secondary-bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 12px 0;
+}
+
+.session + .session {
+  border-top: 1px solid var(--separator);
 }
 
 .session .date {
-  display: inline-block;
   min-width: 96px;
   color: var(--hint);
+}
+
+.session .sets {
+  margin-left: auto;
+  font-weight: 700;
+  text-align: right;
+}
+
+.session .small {
+  flex-basis: 100%;
+  text-align: right;
 }
 
 .sentinel {
@@ -486,22 +700,36 @@ button:disabled {
   max-width: 480px;
   transform: translateX(-50%);
   padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--secondary-bg);
+  border-top: 1px solid var(--separator);
   background: var(--bg);
 }
 
 .tabs button {
+  position: relative;
   flex: 1;
   min-height: var(--nav-h);
   border: 0;
   background: none;
   color: var(--hint);
   font-size: 14px;
+  font-weight: 600;
 }
 
+/* Active tab: accent bar on top, label in the accent ink. */
 .tabs button.on {
-  color: var(--button);
-  font-weight: 600;
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+
+.tabs button.on::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 22%;
+  right: 22%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--accent);
 }
 
 .toasts {
@@ -519,7 +747,7 @@ button:disabled {
   margin-top: 6px;
   padding: 10px 14px;
   border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.82);
-  color: #fff;
+  background: var(--overlay-bg);
+  color: var(--overlay-text);
   font-size: 14px;
 }

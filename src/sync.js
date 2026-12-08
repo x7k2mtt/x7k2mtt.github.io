@@ -2,6 +2,7 @@
 // Pure, so they are unit-tested.
 
 /** @typedef {import("./types.js").Bootstrap} Bootstrap */
+/** @typedef {import("./types.js").Op} Op */
 /** @typedef {import("./types.js").Workout} Workout */
 /** @typedef {import("./store.js").State} State */
 /**
@@ -10,8 +11,12 @@
  *   bootstrapDate: string | null,
  *   workout: Workout | null,
  *   local: Workout[],
+ *   deleted: string[],
  * }} Cache
  */
+
+/** How many deleted ids (workouts, their exercises and sets) the app remembers. */
+export const DELETED_MAX = 2000;
 
 /**
  * A response may replace local data only if the queue was empty when its request started,
@@ -87,27 +92,36 @@ export function mergeBootstrap(state, b, { date, past, fresh, local }) {
  * @param {string | null} bootDate
  * @param {Map<string, Workout>} known
  * @param {Set<string>} dirty
+ * @param {Set<string>} [deleted] see addDeleted
  * @returns {Cache}
  */
-export function cacheSnapshot(state, bootDate, known, dirty) {
+export function cacheSnapshot(state, bootDate, known, dirty, deleted = new Set()) {
   const local = [];
   for (const id of dirty) {
     const w = known.get(id);
     if (w) local.push(w);
   }
-  return { bootstrap: state.bootstrap, bootstrapDate: bootDate, workout: state.workout, local };
+  return {
+    bootstrap: state.bootstrap,
+    bootstrapDate: bootDate,
+    workout: state.workout,
+    local,
+    deleted: [...deleted],
+  };
 }
 
 /**
- * Rebuilds the session from the cache for the Today-tab `date`.
+ * Rebuilds the session from the cache for the Today-tab `date`. Deleted workouts stay gone.
  * @param {Partial<Cache> | null} cache
  * @param {string} date
  * @param {number} queued queue size at boot: the cached local workouts are dirty while > 0
  * @returns {{ state: State, known: Map<string, Workout>, dirty: Set<string>,
- *   bootDate: string | null }}
+ *   bootDate: string | null, deleted: Set<string> }}
  */
 export function restoreCache(cache, date, queued) {
-  const bootstrap = cache?.bootstrap ?? null;
+  /** @type {Set<string>} */
+  const deleted = new Set(Array.isArray(cache?.deleted) ? cache.deleted : []);
+  const bootstrap = withoutDeleted(cache?.bootstrap ?? null, deleted);
   // Caches written before bootstrapDate existed: today's own date is the best guess.
   const bootDate = cache?.bootstrapDate ?? bootstrap?.today?.date ?? null;
   /** @type {Map<string, Workout>} */
@@ -115,14 +129,101 @@ export function restoreCache(cache, date, queued) {
   /** @type {Set<string>} */
   const dirty = new Set();
   for (const w of cache?.local ?? []) {
+    if (deleted.has(w.id)) continue;
     known.set(w.id, w);
     if (queued > 0) dirty.add(w.id);
   }
   for (const w of [bootstrap?.today, cache?.workout]) {
-    if (w && !known.has(w.id)) known.set(w.id, w);
+    if (w && !known.has(w.id) && !deleted.has(w.id)) known.set(w.id, w);
   }
   const preferId = bootDate === date ? bootstrap?.today?.id ?? null : null;
-  return { state: { bootstrap, workout: localFor(known, date, preferId) }, known, dirty, bootDate };
+  return {
+    state: { bootstrap, workout: localFor(known, date, preferId) },
+    known,
+    dirty,
+    bootDate,
+    deleted,
+  };
+}
+
+// ---- deleted workouts ----------------------------------------------------------------------
+// A queued workout.upsert sent after workout.delete would re-create the workout on the server.
+// So the app remembers the deleted workout's id and the ids of its exercises and sets (UUIDs, so
+// one set holds them all) and drops any later op that touches them.
+
+/**
+ * The deleted-ids set with workout `id` (and, when its last local copy is given, its exercise
+ * and set ids) added. Keeps the newest `max` ids. Returns a new set.
+ * @param {Set<string>} deleted
+ * @param {string} id
+ * @param {Workout | null | undefined} workout
+ * @param {number} [max]
+ * @returns {Set<string>}
+ */
+export function addDeleted(deleted, id, workout, max = DELETED_MAX) {
+  const ids = [...deleted, id];
+  for (const x of workout?.id === id ? workout.exercises : []) {
+    ids.push(x.id);
+    for (const s of x.sets) ids.push(s.id);
+  }
+  const unique = [...new Set(ids)];
+  return new Set(unique.slice(Math.max(0, unique.length - max)));
+}
+
+/**
+ * Does `op` touch a deleted workout (the workout itself, one of its exercises or sets)?
+ * `workout.delete` itself never counts: deleting twice is harmless.
+ * @param {Op} op
+ * @param {Set<string>} deleted
+ */
+export function isDeletedOp(op, deleted) {
+  if (deleted.size === 0) return false;
+  switch (op.op) {
+    case "workout.upsert":
+    case "workout.finish":
+    case "wex.delete":
+    case "set.delete":
+      return deleted.has(op.id);
+    case "wex.upsert":
+      return deleted.has(op.workout_id) || deleted.has(op.id);
+    case "set.upsert":
+      return deleted.has(op.workout_exercise_id) || deleted.has(op.id);
+    default:
+      return false;
+  }
+}
+
+/**
+ * A bootstrap without deleted workouts: the server still has them until the delete is sent, and
+ * neither `today` nor a «start like» card may bring one back.
+ * @param {Bootstrap | null} b
+ * @param {Set<string>} deleted
+ * @returns {Bootstrap | null}
+ */
+export function withoutDeleted(b, deleted) {
+  if (!b || deleted.size === 0) return b;
+  const dropToday = !!b.today && deleted.has(b.today.id);
+  const suggestions = b.suggestions.filter((c) => !deleted.has(c.id));
+  if (!dropToday && suggestions.length === b.suggestions.length) return b;
+  return { ...b, today: dropToday ? null : b.today, suggestions };
+}
+
+// ---- start screen --------------------------------------------------------------------------
+
+/**
+ * Whether the start buttons work and what the start screen says, from the date check and
+ * `navigator.onLine`. A failed check blocks starting unless the device is offline: with a
+ * network the failure is the server's, and starting blind could create a second workout.
+ * @param {"pending" | "ok" | "failed"} check
+ * @param {boolean} online navigator.onLine
+ * @returns {{ blocked: boolean, notice: null | "checking" | "offline" | "error" }}
+ */
+export function startGate(check, online) {
+  if (check === "pending") return { blocked: true, notice: "checking" };
+  if (check === "failed") {
+    return online ? { blocked: true, notice: "error" } : { blocked: false, notice: "offline" };
+  }
+  return { blocked: false, notice: null };
 }
 
 /**

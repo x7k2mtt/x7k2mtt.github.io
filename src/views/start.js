@@ -1,5 +1,6 @@
 import { html } from "../ui.js";
 import { dayLabel } from "../format.js";
+import { startGate } from "../sync.js";
 
 /** @typedef {import("../types.js").Bootstrap} Bootstrap */
 /** @typedef {import("../types.js").Exercise} Exercise */
@@ -13,14 +14,19 @@ import { dayLabel } from "../format.js";
  *   bootstrap: Bootstrap | null,
  *   exercisesById: Map<string, Exercise>,
  *   check: "pending" | "ok" | "failed",
+ *   online: boolean,
  *   onDate: (date: string) => void,
  *   onStart: (card: WorkoutCard | null) => void,
+ *   onRetry: () => void,
  * }} props `check`: whether the server was asked if `date` already has a workout. Starting
- *   waits for the answer, except offline («failed»), so a date never gets a second workout.
+ *   waits for the answer; after a failed check only while offline (`online` is
+ *   navigator.onLine), so a date never gets a second workout.
  */
-export function Start({ date, today, bootstrap, exercisesById, check, onDate, onStart }) {
+export function Start(
+  { date, today, bootstrap, exercisesById, check, online, onDate, onStart, onRetry },
+) {
   const cards = bootstrap?.suggestions ?? [];
-  const blocked = check === "pending";
+  const { blocked, notice } = startGate(check, online);
   return html`
     <section class="start">
       <div class="date">
@@ -36,8 +42,15 @@ export function Start({ date, today, bootstrap, exercisesById, check, onDate, on
         ${date !== today &&
           html`<button class="btn back" onClick=${() => onDate(today)}>К сегодня</button>`}
       </div>
-      ${blocked && html`<p class="hint">Проверяю дату…</p>`}
-      ${check === "failed" && html`<p class="hint">Нет связи — проверим дату позже</p>`}
+      ${notice === "checking" && html`<p class="hint">Проверяю дату…</p>`}
+      ${notice === "offline" && html`<p class="hint">Нет связи — проверим дату позже</p>`}
+      ${notice === "error" &&
+        html`
+          <div class="load-error" role="alert">
+            <p>Не удалось загрузить данные</p>
+            <button class="btn" onClick=${onRetry}>Повторить</button>
+          </div>
+        `}
       ${cards.length > 0 && html`<h2>Начать как прошлую</h2>`}
       ${cards.map((c) =>
         html`
@@ -49,7 +62,7 @@ export function Start({ date, today, bootstrap, exercisesById, check, onDate, on
           </button>
         `
       )}
-      <button class="btn wide" disabled=${blocked} onClick=${() => onStart(null)}>
+      <button class="btn wide empty-start" disabled=${blocked} onClick=${() => onStart(null)}>
         Пустая тренировка
       </button>
     </section>

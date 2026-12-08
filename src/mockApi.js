@@ -2,6 +2,10 @@
 // createApi; data is shaped like the Notion import. The database lives in `storage` (the app
 // passes sessionStorage) so a reload in the same tab keeps the queue, cache and data consistent.
 // While the browser is offline every call rejects like a failed fetch.
+//
+// Test knobs (browser checks only), set on globalThis:
+// - gymMockFailOps: POST /ops fails like a network error, so ops stay queued;
+// - gymMockFailBootstrap: GET /bootstrap answers 503 while the browser is online.
 
 import { ApiError } from "./api.js";
 
@@ -203,16 +207,25 @@ export function createMockApi({ storage } = {}) {
       a.date === b.date ? b.created_at - a.created_at : a.date < b.date ? 1 : -1
     );
 
-  /** @param {Workout & { created_at?: number }} w @returns {Workout} */
+  /**
+   * Like the server: every exercise carries its catalog name and kind (archived ones too).
+   * @param {Workout & { created_at?: number }} w
+   * @returns {Workout}
+   */
   function dto(w) {
     const { created_at: _c, ...rest } = w;
     return {
       ...rest,
-      exercises: [...rest.exercises].sort((a, b) => a.position - b.position).map((x) => ({
-        ...x,
-        sets: [...x.sets].sort((a, b) => a.position - b.position),
-        last_time: null,
-      })),
+      exercises: [...rest.exercises].sort((a, b) => a.position - b.position).map((x) => {
+        const ex = db.exercises.find((e) => e.id === x.exercise_id);
+        return {
+          ...x,
+          sets: [...x.sets].sort((a, b) => a.position - b.position),
+          last_time: null,
+          exercise_name: ex?.name ?? "",
+          exercise_kind: ex?.kind ?? "weight_reps",
+        };
+      }),
     };
   }
 
@@ -274,6 +287,11 @@ export function createMockApi({ storage } = {}) {
         }
         return { ok: true };
       }
+      case "workout.delete": {
+        // Exercises and sets go with it; deleting a missing workout is still ok.
+        db.workouts = db.workouts.filter((x) => x.id !== op.id);
+        return { ok: true };
+      }
       case "workout.finish": {
         const w = db.workouts.find((x) => x.id === op.id);
         if (!w) return permanent("not_found");
@@ -292,6 +310,8 @@ export function createMockApi({ storage } = {}) {
             position: op.position,
             sets: [],
             last_time: null,
+            exercise_name: "",
+            exercise_kind: "weight_reps",
           });
         }
         return { ok: true };
@@ -355,6 +375,9 @@ export function createMockApi({ storage } = {}) {
     /** @param {string} date @param {string} [today] @returns {Promise<Bootstrap>} */
     bootstrap: (date, today) =>
       call(() => {
+        if (/** @type {any} */ (globalThis).gymMockFailBootstrap) {
+          throw new ApiError(503, "mock: bootstrap unavailable");
+        }
         const staleBefore = today && today < date ? today : date;
         for (const w of db.workouts) {
           if (w.date < staleBefore && w.finished_at === null) {

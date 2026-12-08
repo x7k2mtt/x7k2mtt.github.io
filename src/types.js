@@ -18,9 +18,12 @@
 /**
  * @typedef {{
  *   id: string, exercise_id: string, position: number, sets: GymSet[],
- *   last_time: LastTime | null
+ *   last_time: LastTime | null, exercise_name: string, exercise_kind: ExerciseKind
  * }} WorkoutExercise
  */
+// exercise_name / exercise_kind come from the server (archived exercises included), so a day can
+// be shown without the catalog. Optimistic copies fill them from the catalog when it is loaded;
+// older cached copies may lack them, so readers fall back (see format.js wexName / wexKind).
 /**
  * @typedef {{
  *   id: string, date: string, note: string | null, finished_at: string | null,
@@ -38,6 +41,7 @@
  * @typedef {(
  *   | { op: "workout.upsert", id: string, date: string, note?: string | null }
  *   | { op: "workout.finish", id: string }
+ *   | { op: "workout.delete", id: string }
  *   | { op: "wex.upsert", id: string, workout_id: string, exercise_id: string, position: number }
  *   | { op: "wex.delete", id: string }
  *   | {

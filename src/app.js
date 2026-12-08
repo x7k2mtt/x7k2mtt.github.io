@@ -6,20 +6,24 @@
 // over by an older server copy.
 
 import { html, render } from "./ui.js";
-import { ApiError, createApi } from "./api.js";
+import { ApiError, createApi, isNetworkError } from "./api.js";
 import { API_BASE } from "./config.js";
 import { createQueue } from "./queue.js";
-import { applyEdit, applyOp, startFrom, uuid } from "./store.js";
-import { clampDate } from "./format.js";
+import { applyEdit, applyOp, hasSets, startFrom, uuid } from "./store.js";
+import { clampDate, dayLabel, wexName } from "./format.js";
 import {
+  addDeleted,
   cacheSnapshot,
+  isDeletedOp,
   isFresh,
   localFor,
   mergeBootstrap,
   pruneKnown,
   restoreCache,
   settleState,
+  withoutDeleted,
 } from "./sync.js";
+import { schemeOf, themeVars } from "./theme.js";
 import { Start } from "./views/start.js";
 import { Editor, flushNotes } from "./views/today.js";
 import { Picker } from "./views/picker.js";
@@ -31,7 +35,13 @@ import { Catalog } from "./views/catalog.js";
 /** @typedef {import("./types.js").Op} Op */
 /** @typedef {import("./types.js").Workout} Workout */
 /** @typedef {import("./types.js").WorkoutCard} WorkoutCard */
+/** @typedef {import("./types.js").ExerciseKind} ExerciseKind */
 /** @typedef {import("./store.js").State} State */
+/** @typedef {{ name: string, kind: ExerciseKind }} ExerciseInfo */
+/**
+ * Exercise history overlay; `name`/`exKind` stand in when the catalog has not loaded.
+ * @typedef {{ kind: "exercise", id: string, name?: string, exKind?: ExerciseKind }} ExerciseOverlay
+ */
 
 const CACHE_KEY = "gym.cache.v1";
 const FLUSH_DEBOUNCE_MS = 1000;
@@ -46,15 +56,6 @@ const REASONS = /** @type {Record<string, string>} */ ({
   not_found: "запись не найдена на сервере",
   bad_kind: "неизвестный тип",
   bad_op: "сервер отклонил изменение",
-});
-
-const THEME = /** @type {Record<string, string>} */ ({
-  bg_color: "--bg",
-  text_color: "--text",
-  hint_color: "--hint",
-  button_color: "--button",
-  button_text_color: "--button-text",
-  secondary_bg_color: "--secondary-bg",
 });
 
 /** Device-local YYYY-MM-DD (never toISOString: that is the UTC date). */
@@ -108,11 +109,11 @@ const ui = {
   date: localDate(),
   /** The editor shows a workout opened from History or a deep link. */
   past: false,
-  /** @type {null | { kind: "picker" } | { kind: "exercise", id: string }} */
+  /** @type {null | { kind: "picker" } | ExerciseOverlay} */
   overlay: null,
   /**
    * Has the server said whether `date` already has a workout? Start waits while "pending";
-   * "failed" (offline) lets the user start anyway.
+   * "failed" lets the user start only while the device is offline (see startGate).
    */
   dateCheck: /** @type {"pending" | "ok" | "failed"} */ ("pending"),
   authError: false,
@@ -133,6 +134,11 @@ const ui = {
   bootDate: /** @type {string | null} */ (null),
   /** Bumped to reload History from the first page. */
   historyKey: 0,
+  /**
+   * Ids of workouts deleted on this device, with their exercise and set ids (see addDeleted).
+   * Kept in the cache; any later op touching them is dropped, so nothing re-creates them.
+   */
+  deleted: new Set(/** @type {string[]} */ ([])),
 };
 /** Window scroll positions to return to when an overlay or past day closes. */
 const scrolls = /** @type {number[]} */ ([]);
@@ -163,7 +169,7 @@ function saveCache() {
   try {
     storage?.setItem(
       CACHE_KEY,
-      JSON.stringify(cacheSnapshot(state, ui.bootDate, ui.known, ui.dirty)),
+      JSON.stringify(cacheSnapshot(state, ui.bootDate, ui.known, ui.dirty, ui.deleted)),
     );
   } catch (e) {
     console.warn("gym: cannot write cache", e);
@@ -206,13 +212,22 @@ function toast(text) {
 
 /**
  * Records user changes: enqueue -> apply -> cache -> render -> debounced flush.
+ * Ops touching a deleted workout are dropped (see ui.deleted).
  * @param {Op[]} ops
  * @param {(s: State, op: Op) => State} apply applyEdit for edits; applyOp only to start a workout
  */
 function commit(ops, apply) {
   for (const op of ops) {
+    if (isDeletedOp(op, ui.deleted)) {
+      console.warn("gym: dropped an op for a deleted workout", op);
+      continue;
+    }
     queue.enqueue(op);
     const before = state.workout;
+    // Its last local copy, for the ids of its exercises and sets.
+    const gone = op.op === "workout.delete"
+      ? ui.known.get(op.id) ?? (before?.id === op.id ? before : null)
+      : null;
     state = apply(state, op);
     if (state.workout && state.workout !== before) ui.dirty.add(state.workout.id);
     // Copies of other workouts (History, other dates) get the op too, e.g. a late note.
@@ -224,6 +239,13 @@ function commit(ops, apply) {
       }
     }
     if (op.op === "set.upsert") ui.pending.add(op.id);
+    if (op.op === "workout.delete") {
+      ui.deleted = addDeleted(ui.deleted, op.id, gone);
+      ui.known.delete(op.id);
+      ui.dirty.delete(op.id);
+      // Its «как прошлую» card goes at once (and out of the cache), not on the next bootstrap.
+      state = { ...state, bootstrap: withoutDeleted(state.bootstrap, ui.deleted) };
+    }
   }
   rev++;
   settle();
@@ -280,7 +302,10 @@ function dropMessage(op, error) {
   const names = exercisesById();
   const wexes = state.workout?.exercises ?? [];
   /** @param {string | undefined} wexId */
-  const byWex = (wexId) => names.get(wexes.find((x) => x.id === wexId)?.exercise_id ?? "")?.name;
+  const byWex = (wexId) => {
+    const x = wexes.find((x) => x.id === wexId);
+    return x ? wexName(x, names) : undefined;
+  };
   /** @type {string | undefined} */
   let name;
   if (op.op === "exercise.upsert" || op.op === "group.upsert") name = op.name;
@@ -298,9 +323,9 @@ function dropMessage(op, error) {
 /** @param {unknown} e */
 function noteAuth(e) {
   if (e instanceof ApiError && e.status === 401) ui.authError = true;
-  // Surface unexpected (non-network) failures to the page's error bar instead of swallowing them.
-  const name = /** @type {any} */ (e)?.name;
-  if (!(e instanceof ApiError) && name !== "TimeoutError" && name !== "AbortError") {
+  // Surface unexpected failures (bugs) to the page's error bar instead of swallowing them.
+  // A server answer (ApiError) or a plain network failure is expected and stays quiet.
+  if (!(e instanceof ApiError) && !isNetworkError(e)) {
     console.error("gym", e);
     setTimeout(() => {
       throw e;
@@ -333,7 +358,10 @@ async function loadBootstrap(/** @type {string} */ date) {
   const startRev = rev;
   const queuedAtStart = queue.size();
   try {
-    const b = await api.bootstrap(date, localDate());
+    // The server keeps a deleted workout until the delete is sent: never let it back in.
+    const b = /** @type {Bootstrap} */ (
+      withoutDeleted(await api.bootstrap(date, localDate()), ui.deleted)
+    );
     if (date !== ui.date) return; // the user picked another date meanwhile
     const fresh = isFresh(startRev, rev, queuedAtStart, queue.size());
     const local = localFor(ui.known, date, ui.bootDate === date ? b.today?.id ?? null : null);
@@ -384,6 +412,7 @@ function setTab(tab) {
 
 /** @param {Workout} w */
 function openPast(w) {
+  if (ui.deleted.has(w.id)) return;
   // Save a pending note while its workout is still the open one.
   flushNotes();
   const today = state.bootstrap?.today;
@@ -419,6 +448,7 @@ function closePast() {
 
 /** @param {string} id */
 async function openById(id) {
+  if (ui.deleted.has(id)) return toast("Эта тренировка удалена");
   if (state.bootstrap?.today?.id === id) return setTab("today");
   try {
     openPast(await api.workout(id));
@@ -428,7 +458,7 @@ async function openById(id) {
   }
 }
 
-/** @param {{ kind: "picker" } | { kind: "exercise", id: string }} overlay */
+/** @param {{ kind: "picker" } | ExerciseOverlay} overlay */
 function openOverlay(overlay) {
   pushScroll();
   ui.overlay = overlay;
@@ -487,9 +517,40 @@ function addExercise(exerciseId) {
   closeOverlay();
 }
 
+/**
+ * @param {string} exerciseId
+ * @param {ExerciseInfo} [info] name and kind to show while the catalog is not loaded
+ */
+function openExercise(exerciseId, info) {
+  openOverlay({ kind: "exercise", id: exerciseId, name: info?.name, exKind: info?.kind });
+}
+
+/** Asks the server again whether the Today-tab date has a workout («Повторить»). */
+function retryDateCheck() {
+  ui.dateCheck = "pending";
+  rerender();
+  loadBootstrap(ui.date);
+}
+
+/**
+ * Cancels (no sets yet) or deletes (with sets) the open workout once `question` is confirmed,
+ * then shows the start screen of its date, or History for a past day.
+ * @param {string} question
+ */
+async function removeWorkout(question) {
+  const w = state.workout;
+  if (!w || !(await confirmAsk(question))) return;
+  // A note typed but not saved goes first: it can no longer be dispatched after the delete.
+  flushNotes();
+  const withSets = hasSets(w);
+  commit([{ op: "workout.delete", id: w.id }], applyEdit);
+  if (ui.past && !state.workout) closePast();
+  if (withSets) toast(`Тренировка за ${dayLabel(w.date)} удалена`);
+}
+
 /** @param {string} text @returns {Promise<boolean>} */
 function confirmAsk(text) {
-  if (tg?.initData && tg.isVersionAtLeast?.("6.2")) {
+  if (!mock && tg?.initData && tg.isVersionAtLeast?.("6.2")) {
     return new Promise((resolve) =>
       tg.showConfirm(text, (/** @type {boolean} */ ok) => resolve(!!ok))
     );
@@ -519,8 +580,9 @@ function App() {
         pending=${ui.pending}
         confirm=${confirmAsk}
         onBack=${onBack}
+        onRemove=${removeWorkout}
         onAddExercise=${() => openOverlay({ kind: "picker" })}
-        onOpenExercise=${(/** @type {string} */ id) => openOverlay({ kind: "exercise", id })}
+        onOpenExercise=${openExercise}
       />
     `;
 
@@ -533,13 +595,16 @@ function App() {
         bootstrap=${b}
         exercisesById=${names}
         check=${ui.dateCheck}
+        online=${navigator.onLine !== false}
         onDate=${chooseDate}
         onStart=${start}
+        onRetry=${retryDateCheck}
       />
     `;
   } else if (ui.tab === "history") {
     const overrides = new Map(ui.known);
     if (b?.today) overrides.set(b.today.id, b.today);
+    for (const id of overrides.keys()) if (ui.deleted.has(id)) overrides.delete(id);
     main = html`
       <div hidden=${ui.past}>
         <${History}
@@ -547,8 +612,9 @@ function App() {
           api=${api}
           exercisesById=${names}
           overrides=${overrides}
+          hidden=${ui.deleted}
           onOpenDay=${openPast}
-          onOpenExercise=${(/** @type {string} */ id) => openOverlay({ kind: "exercise", id })}
+          onOpenExercise=${openExercise}
         />
       </div>
       ${ui.past && w && editor(w, closePast)}
@@ -572,9 +638,28 @@ function App() {
       />
     `;
   } else if (ui.overlay?.kind === "exercise") {
-    const ex = names.get(ui.overlay.id);
+    const o = ui.overlay;
+    /** @type {import("./types.js").Exercise | null} */
+    const ex = names.get(o.id) ??
+      (o.name
+        ? {
+          id: o.id,
+          name: o.name,
+          kind: o.exKind ?? "weight_reps",
+          archived: false,
+          group_ids: [],
+        }
+        : null);
     overlay = ex
-      ? html`<${ExerciseHistory} key=${ex.id} api=${api} exercise=${ex} onBack=${closeOverlay} />`
+      ? html`
+        <${ExerciseHistory}
+          key=${ex.id}
+          api=${api}
+          exercise=${ex}
+          hidden=${ui.deleted}
+          onBack=${closeOverlay}
+        />
+      `
       : null;
   }
 
@@ -614,15 +699,21 @@ function App() {
 
 // ---- boot ----------------------------------------------------------------------------------
 
+const darkQuery = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+
+/**
+ * «Спортивный тёмный» over Telegram's theme (see theme.js); outside Telegram the light/dark base
+ * follows the system setting.
+ */
 function applyTheme() {
-  const p = tg?.themeParams ?? {};
-  for (const [key, cssVar] of Object.entries(THEME)) {
-    if (p[key]) document.documentElement.style.setProperty(cssVar, p[key]);
+  const scheme = schemeOf(tg, !!darkQuery?.matches);
+  const el = document.documentElement;
+  for (const [cssVar, value] of Object.entries(themeVars(scheme, tg?.themeParams ?? {}))) {
+    el.style.setProperty(cssVar, value);
   }
-  // Native controls (date picker, scrollbars) follow Telegram's light/dark scheme.
-  if (tg?.colorScheme === "dark" && p.bg_color) {
-    document.documentElement.style.setProperty("color-scheme", "dark");
-  }
+  el.dataset.theme = scheme;
+  // Native controls (date picker, scrollbars) follow the same scheme.
+  el.style.setProperty("color-scheme", scheme);
 }
 
 async function boot() {
@@ -630,6 +721,7 @@ async function boot() {
   tg?.expand?.();
   applyTheme();
   tg?.onEvent?.("themeChanged", applyTheme);
+  darkQuery?.addEventListener?.("change", applyTheme);
 
   if (!mock && !tg?.initData) {
     render(html`<p class="gate">Открой приложение через Telegram</p>`, root);
@@ -651,6 +743,7 @@ async function boot() {
   ui.known = restored.known;
   ui.dirty = restored.dirty;
   ui.bootDate = restored.bootDate;
+  ui.deleted = restored.deleted;
   settle();
   rerender();
 
@@ -666,6 +759,8 @@ async function boot() {
   });
   // Back online: send, then re-check the date (an offline start may have met a server workout).
   addEventListener("online", () => flushNow().then(() => loadBootstrap(ui.date)));
+  // Offline: the start screen may now let the user start without the date check.
+  addEventListener("offline", rerender);
   // Leaving (app switch, close): save a note typed in the last 800 ms and send right away.
   const sendNow = () => {
     flushNotes();
